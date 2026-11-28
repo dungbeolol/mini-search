@@ -1,0 +1,1 @@
+An AI agent lets a language model decide which tools to call in a loop. In agentic RAG the model issues several search queries, reads the results, and decides when it has enough evidence to answer. Guardrails such as step limits and treating tool output as untrusted data are important for safety.

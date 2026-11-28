@@ -1,0 +1,1 @@
+TF-IDF kết hợp hai ý tưởng. Term frequency đo số lần một từ xuất hiện trong tài liệu. Inverse document frequency giảm trọng số của những từ xuất hiện ở quá nhiều tài liệu, vì chúng ít giúp phân biệt nội dung. Tích của hai giá trị cho biết từ khóa quan trọng đến mức nào đối với một tài liệu cụ thể.

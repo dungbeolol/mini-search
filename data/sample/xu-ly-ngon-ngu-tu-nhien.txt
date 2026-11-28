@@ -1,0 +1,1 @@
+Xử lý ngôn ngữ tự nhiên (NLP) là lĩnh vực giúp máy tính hiểu và tạo ra ngôn ngữ của con người. Các bước tiền xử lý phổ biến gồm tách từ, chuẩn hóa chữ thường và loại bỏ stop-word. Sau khi có danh sách từ, ta có thể biểu diễn văn bản bằng vector TF-IDF để so sánh độ tương đồng giữa các tài liệu.

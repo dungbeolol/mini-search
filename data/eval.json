@@ -1,0 +1,11 @@
+[
+ {"query": "chỉ mục ngược là gì", "relevant": ["inverted-index.txt"]},
+ {"query": "giảm trọng số từ xuất hiện ở nhiều tài liệu", "relevant": ["tf-idf.txt"]},
+ {"query": "RAG truy xuất tài liệu cho mô hình ngôn ngữ lớn", "relevant": ["rag-va-llm.txt"]},
+ {"query": "cà phê trứng ở Hà Nội", "relevant": ["ha-noi-ca-phe.txt"]},
+ {"query": "how does bm25 handle long documents", "relevant": ["bm25.txt"]},
+ {"query": "cosine similarity between query vector and chunk vectors", "relevant": ["vector-embeddings.txt"]},
+ {"query": "model decides which tools to call in a loop", "relevant": ["agents.txt"]},
+ {"query": "crawl documents and rank results for a query", "relevant": ["search-engines.txt"]},
+ {"query": "xử lý ngôn ngữ tự nhiên tiền xử lý văn bản", "relevant": ["xu-ly-ngon-ngu-tu-nhien.txt"]}
+]

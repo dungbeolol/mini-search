@@ -1,0 +1,1 @@
+Chỉ mục ngược (inverted index) là cấu trúc dữ liệu cốt lõi của mọi công cụ tìm kiếm. Mỗi từ khóa được ánh xạ tới danh sách các tài liệu chứa nó, kèm theo tần suất xuất hiện. Nhờ dùng HashMap, việc tra cứu một từ khóa mất thời gian gần như hằng số, nên tìm kiếm rất nhanh dù có hàng triệu tài liệu.
