@@ -50,6 +50,7 @@ mark{background:var(--mark);color:var(--markink);border-radius:3px;padding:0 2px
 <div class="w">
 <header>
   <h1>Mini Search Engine</h1>
+  <a class="adv" href="/advanced.html">Chế độ nâng cao</a>
 </header>
 <p class="s">Tải các tệp .txt lên rồi tìm kiếm. Kết quả được xếp hạng bằng TF-IDF trên inverted index.</p>
 
@@ -81,7 +82,16 @@ function renderDocs(list) {
     const li = el("li"), name = el("span", "", d.name + " "), del = el("button", "x", "✕");
     name.append(el("small", "", d.words + " từ"));
     del.title = "Xóa " + d.name; del.type = "button";
-    del.onclick = async () => { renderDocs(await (await fetch("/api/documents/" + encodeURIComponent(d.name), { method: "DELETE" })).json()); search(); };
+    del.onclick = async () => {
+      try {
+        const res = await fetch("/api/documents/" + encodeURIComponent(d.name), { method: "DELETE" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        renderDocs(await res.json());
+        search();
+      } catch (e) {
+        renderReport([{ name: d.name, status: "skipped", message: "xóa không thành công (" + e.message + ")." }]);
+      }
+    };
     li.append(name, del); ul.append(li);
   }
 }
@@ -110,14 +120,19 @@ function render(d) {
   $("info").textContent = d.results.length + " tài liệu khớp" + (d.terms.length ? " · từ khóa sau chuẩn hóa: " + d.terms.join(", ") : "");
   if (!d.terms.length) return message("Từ khóa chỉ gồm stop-word hoặc ký tự quá ngắn nên bị loại bỏ.");
   if (!d.results.length) return message("Không có tài liệu nào khớp.");
-  const max = d.results[0].score || 1, box = $("results"); box.replaceChildren();
+  const scores = d.results.map(x => x.score);
+  const minS = Math.min(...scores), maxS = Math.max(...scores);
+  const box = $("results"); box.replaceChildren();
   d.results.forEach((r, i) => {
     const card = el("article", "res"), h = el("h3");
     h.append(el("span", "", r.doc), el("span", "rank", "#" + (i + 1) + " · " + r.score.toFixed(3)));
-    const bar = el("div", "bar"), fill = el("i"); fill.style.width = Math.max(3, r.score / max * 100) + "%"; bar.append(fill);
+    const pct = minS >= 0 ? (maxS > 0 ? r.score / maxS * 100 : 100) : (maxS > minS ? (r.score - minS) / (maxS - minS) * 100 : 100);
+    const bar = el("div", "bar"), fill = el("i"); fill.style.width = Math.max(3, pct) + "%"; bar.append(fill);
     const p = el("p", "snip");
     for (const [text, hit] of r.snippet) p.append(hit ? el("mark", "", text) : document.createTextNode(text));
-    card.append(h, bar, p, el("div", "why", r.terms.map(([t, n]) => t + " ×" + n).join(" · ") + " — " + r.matches + " lần xuất hiện"));
+    const why = (r.terms && r.terms.length ? r.terms.map(([t, n]) => t + " ×" + n).join(" · ") : "") +
+      (r.matches !== null && r.matches !== undefined ? (r.terms && r.terms.length ? " — " : "") + r.matches + " lần xuất hiện" : "");
+    card.append(h, bar, p, ...(why ? [el("div", "why", why)] : []));
     box.append(card);
   });
 }
@@ -128,6 +143,7 @@ async function search() {
   ctrl = new AbortController();
   try {
     const res = await fetch("/api/search?mode=tfidf&k=20&q=" + encodeURIComponent(q), { signal: ctrl.signal });
+    if (!res.ok) throw new Error("HTTP " + res.status);
     const d = await res.json();
     if (my === seq) render(d);
   } catch (e) { if (e.name !== "AbortError") message("Không kết nối được máy chủ."); }
@@ -136,17 +152,38 @@ async function search() {
 $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 200); });   // debounce 200 ms
 $("pick").onclick = () => $("file").click();
 $("file").onchange = e => { upload(e.target.files); e.target.value = ""; };
-$("clear").onclick = async () => { renderReport([]); renderDocs(await (await fetch("/api/documents", { method: "DELETE" })).json()); search(); };
+$("clear").onclick = async () => {
+  try {
+    const res = await fetch("/api/documents", { method: "DELETE" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    renderReport([]);
+    renderDocs(await res.json());
+    search();
+  } catch (e) {
+    renderReport([{ name: "Xóa tất cả", status: "skipped", message: "không thành công (" + e.message + ")." }]);
+  }
+};
 ["dragover", "dragenter"].forEach(ev => $("drop").addEventListener(ev, e => { e.preventDefault(); $("drop").classList.add("over"); }));
 ["dragleave", "drop"].forEach(ev => $("drop").addEventListener(ev, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
 $("drop").addEventListener("drop", e => upload(e.dataTransfer.files));
 
 $("fold").onchange = async () => {
-  await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fold: $("fold").checked }) });
-  search();
+  try {
+    const res = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fold: $("fold").checked }) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    search();
+  } catch (e) {
+    message("Không lưu được cài đặt (" + e.message + ").");
+  }
 };
-fetch("/api/settings").then(r => r.json()).then(d => { $("fold").checked = d.fold; });
-fetch("/api/documents").then(r => r.json()).then(renderDocs);
+(async () => {
+  try {
+    const s = await fetch("/api/settings");
+    if (s.ok) $("fold").checked = (await s.json()).fold;
+    const d = await fetch("/api/documents");
+    if (d.ok) renderDocs(await d.json());
+  } catch (_) {}
+})();
 message("Gõ từ khóa để bắt đầu tìm kiếm.");
 </script>
 </body>

@@ -1,0 +1,12 @@
+services:
+  rag:
+    build:
+      context: .
+      args:
+        WITH_ML: "0"          # set to "1" for sentence-transformers + cross-encoder
+    ports: ["8000:8000"]
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}     # needs WITH_ML=1
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      EMBEDDER: ${EMBEDDER:-}     # st = sentence-transformers (needs WITH_ML=1)
+      RERANKER: ${RERANKER:-}     # ce = cross-encoder (needs WITH_ML=1)

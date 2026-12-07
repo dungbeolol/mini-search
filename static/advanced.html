@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini RAG Search Engine</title>
+<style>
+:root{--bg:#eef1ee;--p:#fafbfa;--ink:#18242b;--mute:#5d6b72;--line:#d3dad6;--acc:#0e6a73;--soft:#d6ebec;--mark:#ffe27a}
+@media(prefers-color-scheme:dark){:root{--bg:#12191d;--p:#1a2328;--ink:#e6edef;--mute:#92a3aa;--line:#2c3a41;--acc:#59c3cc;--soft:#173a3e;--mark:#6b5a10}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+.w{max-width:960px;margin:0 auto;padding:24px 16px 60px}h1{margin:0 0 4px;font-size:28px}.s{color:var(--mute);margin:0 0 16px}
+.b{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+input[type=text],select,button{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--p);color:var(--ink)}
+input[type=text]{flex:1;min-width:200px}button{cursor:pointer}button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+.r{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.m{color:var(--mute);font-size:13px}.m b{color:var(--acc)}
+.hit{border-top:1px solid var(--line);padding:10px 0}.hit:first-child{border:0}.hit h3{margin:0;font-size:15px;display:flex;justify-content:space-between}
+mark{background:var(--mark);color:inherit;border-radius:3px}.ans{white-space:pre-wrap}.tag{background:var(--soft);border-radius:6px;padding:1px 7px;font-size:12px}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left}
+</style></head><body><div class="w">
+<h1>Mini RAG Search Engine</h1><p class="s"><a href="/" style="color:var(--acc)">← Trang chính (Mini Search Engine)</a> · Inverted index (BM25/TF-IDF) + vector search + hybrid fusion + LLM answers + agent</p>
+<div class="b"><div class="r"><input type="file" id="f" accept=".txt" multiple><span class="m" id="docs"></span></div><ul class="m" id="report" style="margin:6px 0 0;padding-left:18px"></ul></div>
+<div class="b"><div class="r"><input type="text" id="q" placeholder="Nhập câu hỏi hoặc từ khóa">
+<select id="mode"><option>hybrid</option><option>bm25</option><option>tfidf</option><option>vector</option><option>hybrid+rerank</option></select>
+<button id="bs">Tìm kiếm</button><button class="pri" id="ba">Hỏi (RAG)</button><button id="bg">Agent</button></div>
+<div class="m" id="meta"></div></div>
+<div class="b" id="out" hidden></div>
+<div class="b"><div class="r"><button id="be">Chạy đánh giá retrieval</button></div><div id="ev"></div></div>
+</div><script>
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const hl=(t,q)=>{const w=q.trim().split(/\s+/).filter(x=>x.length>1).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+ if(!w.length)return esc(t);
+ const re=new RegExp("("+w.join("|")+")","gi");let out="",pos=0;
+ for(const m of String(t).matchAll(re)){if(m.index>pos)out+=esc(t.slice(pos,m.index));out+="<mark>"+esc(m[0])+"</mark>";pos=m.index+m[0].length;}
+ return out+esc(t.slice(pos));};
+const J=async(u,o)=>{const r=await fetch(u,o);if(!r.ok){let msg="HTTP "+r.status;try{const e=await r.json();if(e.detail)msg=e.detail;}catch(_){}throw new Error(msg);}return r.json();};
+const post=(u,b)=>J(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
+const show=h=>{$("out").hidden=false;$("out").innerHTML=h};
+const err=e=>{$("meta").textContent="Lỗi: "+e.message;};
+async function docs(){try{const d=await J("/api/documents");$("docs").textContent=d.length+" tài liệu, "+d.reduce((a,x)=>a+x.chunks,0)+" chunk";}catch(e){$("docs").textContent="Lỗi tải danh sách ("+e.message+")";}}
+$("f").onchange=async e=>{if(!e.target.files.length)return;const fd=new FormData();for(const f of e.target.files)fd.append("files",f);
+ try{const d=await J("/api/documents",{method:"POST",body:fd});$("docs").textContent=d.documents.length+" tài liệu, "+d.documents.reduce((a,x)=>a+x.chunks,0)+" chunk";
+  $("report").innerHTML=d.report.map(r=>`<li>${esc(r.name)}: ${esc(r.status)} — ${esc(r.message)}</li>`).join("");
+ }catch(ex){$("report").innerHTML=`<li>Lỗi tải lên: ${esc(ex.message)}</li>`;}e.target.value="";};
+const src=s=>s.map(x=>`<div class="hit"><h3><span>[${x.n}] ${esc(x.doc)}</span><span class="m">${x.score}</span></h3><div>${hl(x.text,$("q").value)}</div></div>`).join("");
+$("bs").onclick=async()=>{const q=$("q").value.trim();if(!q)return;try{const d=await J(`/api/search/chunks?q=${encodeURIComponent(q)}&mode=${encodeURIComponent($("mode").value)}&k=5`);
+ $("meta").innerHTML=`${d.results.length} kết quả · thời gian tìm <b>${d.time_ms} ms</b>`;
+ show(d.results.map((x,i)=>`<div class="hit"><h3><span>#${i+1} ${esc(x.doc)}</span><span class="m">${x.score}</span></h3><div>${hl(x.text,q)}</div></div>`).join("")||"Không có kết quả.");}catch(e){err(e);}};
+$("ba").onclick=async()=>{const q=$("q").value.trim();if(!q)return;try{const d=await post("/api/ask",{question:q,mode:$("mode").value});
+ $("meta").innerHTML=`LLM: <span class="tag">${esc(d.llm)}</span> · retrieval <b>${d.retrieval_ms} ms</b>`+(d.llm_error?`<div style="margin-top:4px;color:#b42318">${esc(d.llm_error)}</div>`:"");
+ show(`<div class="ans">${esc(d.answer)}</div><h4>Nguồn</h4>${src(d.sources)}`);}catch(e){err(e);}};
+$("bg").onclick=async()=>{const q=$("q").value.trim();if(!q)return;try{const d=await post("/api/agent",{question:q});
+ $("meta").innerHTML=`Agent: <span class="tag">${esc(d.agent)}</span> · ${d.steps.length} bước`+(d.llm_error?`<div style="margin-top:4px;color:#b42318">${esc(d.llm_error)}</div>`:"");
+ const srcs=d.sources&&d.sources.length?`<h4>Nguồn</h4>${src(d.sources)}`:"";
+ show(`<div class="ans">${esc(d.answer)}</div><h4>Các bước</h4>`+d.steps.map(s=>`<div class="hit"><b>${esc(s.tool)}</b> ${esc(JSON.stringify(s.input))}<div class="m">${esc(s.output_preview)}</div></div>`).join("")+srcs);}catch(e){err(e);}};
+$("be").onclick=async()=>{try{const d=await J("/api/eval");const keys=Object.keys(Object.values(d)[0]||{});
+ $("ev").innerHTML="<table><tr><th>mode</th>"+keys.map(k=>`<th>${esc(k)}</th>`).join("")+"</tr>"+
+ Object.entries(d).map(([m,v])=>`<tr><td>${esc(m)}</td>${Object.values(v).map(x=>`<td>${esc(x)}</td>`).join("")}</tr>`).join("")+"</table>";}catch(e){$("ev").textContent="Lỗi đánh giá: "+e.message;}};
+$("q").onkeydown=e=>{if(e.key==="Enter")$("bs").click()};docs();
+</script></body></html>

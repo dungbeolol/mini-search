@@ -17,6 +17,9 @@ class InvertedIndex:
         return len(self.doc_len)
 
     def add(self, cid: int, text: str) -> None:
+        if cid in self.doc_len:
+            for post in self.postings.values():
+                post.pop(cid, None)
         terms = tokenize(text, self.fold)
         self.doc_len[cid] = len(terms)
         for t in terms:
@@ -24,6 +27,8 @@ class InvertedIndex:
         self._norms = None
 
     def idf(self, term: str, method: str = "bm25") -> float:
+        if method not in ("bm25", "tfidf"):
+            raise ValueError(f"method must be 'bm25' or 'tfidf', got {method!r}")
         df = len(self.postings.get(term, ()))
         if df == 0:
             return 0.0
@@ -40,6 +45,10 @@ class InvertedIndex:
         self._norms = {c: math.sqrt(v) or 1.0 for c, v in sq.items()}
 
     def search(self, query: str, k: int = 10, method: str = "bm25", k1: float = 1.5, b: float = 0.75):
+        if method not in ("bm25", "tfidf"):
+            raise ValueError(f"method must be 'bm25' or 'tfidf', got {method!r}")
+        if k <= 0:
+            return []
         q = Counter(tokenize(query, self.fold))
         scores: dict[int, float] = defaultdict(float)
         avgdl = (sum(self.doc_len.values()) / self.n) if self.n else 1.0

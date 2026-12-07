@@ -1,21 +1,26 @@
-"""API: quản lý tài liệu, cài đặt, tìm kiếm TF-IDF/BM25 trên inverted index, tìm theo đoạn và đánh giá."""
 import json
+import threading
 import time
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from .agent import run_agent
 from .chunker import split_words
+from .embeddings import get_embedder
 from .evaluation import ROOT, evaluate
 from .ingest import MAX_FILE_BYTES, ingest
+from .rag import ask
+from .rerank import get_reranker
 from .retriever import MODES, Retriever
 from .sessions import IDLE_TTL, Session, SessionStore
+from .tokenizer import tokenize
 
 app = FastAPI(title="Mini Search Engine")
 
 SAMPLE_DOCS = {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / "data" / "sample").glob("*.txt"))}
-SESSIONS = SessionStore(SAMPLE_DOCS)          # mỗi trình duyệt một không gian riêng (cookie "sid")
+SESSIONS = SessionStore(SAMPLE_DOCS)          # one private workspace per browser (cookie "sid")
 COOKIE = "sid"
 
 
@@ -26,13 +31,37 @@ def workspace(request: Request, response: Response) -> Session:
     return s
 
 
+# Embedding model and reranker are heavy, so they are shared by all sessions and created on first use.
+_shared: dict = {}
+_shared_lock = threading.Lock()
+
+
+class _SharedReranker:
+    def rerank(self, query, pool):
+        with _shared_lock:
+            if "rr" not in _shared:
+                _shared["rr"] = get_reranker()
+            rr = _shared["rr"]
+        return rr.rerank(query, pool)
+
+
 def get_retriever(s: Session) -> Retriever:
-    """Chỉ mục theo đoạn văn của một phiên. Trang chính (TF-IDF/BM25 theo tài liệu) không gọi hàm này."""
+    """Advanced engine for one session (BM25/vector/hybrid/rerank/RAG/agent). The main page never calls this."""
     with s.lock:
         if s.retriever is None:
-            s.retriever = Retriever()
-        s.retriever.sync(s.engine.docs)
+            with _shared_lock:
+                if "emb" not in _shared:
+                    _shared["emb"] = get_embedder()
+                emb = _shared["emb"]
+            s.retriever = Retriever(emb, reranker=_SharedReranker(), fold=s.engine.fold)
+        s.retriever.sync(s.engine.docs, fold=s.engine.fold)
         return s.retriever
+
+
+class Question(BaseModel):
+    question: str
+    k: int = Field(4, ge=1, le=50)
+    mode: str = "hybrid"
 
 
 class Settings(BaseModel):
@@ -50,10 +79,10 @@ def _docs(s: Session):
 
 @app.get("/healthz")
 def healthz():
-    return {"ok": True}          # không tạo phiên nên health check không chiếm không gian làm việc
+    return {"ok": True}          # no session is created, so container health checks do not use up workspaces
 
 
-# ---------- tài liệu ----------
+# ---------- documents ----------
 @app.get("/api/documents")
 def documents(s: Session = Depends(workspace)):
     with s.lock:
@@ -62,7 +91,7 @@ def documents(s: Session = Depends(workspace)):
 
 @app.post("/api/documents")
 async def upload(files: list[UploadFile], s: Session = Depends(workspace)):
-    """Mỗi tệp có một kết luận trong `report` (added / replaced / warning / skipped + lý do)."""
+    """Every file gets a verdict in `report` (added / replaced / warning / skipped + reason)."""
     batch = []
     for f in files:
         raw = await f.read(MAX_FILE_BYTES + 1)
@@ -88,48 +117,72 @@ def delete_all(s: Session = Depends(workspace)):
         return _docs(s)
 
 
-# ---------- cài đặt ----------
+# ---------- settings ----------
 @app.get("/api/settings")
 def get_settings(s: Session = Depends(workspace)):
-    return {"fold": s.engine.fold}
+    with s.lock:
+        return {"fold": s.engine.fold}
 
 
 @app.put("/api/settings")
 def put_settings(body: Settings, s: Session = Depends(workspace)):
-    """fold=true: tìm không phân biệt dấu ("chi muc nguoc" tìm được "chỉ mục ngược")."""
+    """fold=true makes the main search accent-insensitive ("chi muc nguoc" finds "chỉ mục ngược")."""
     with s.lock:
         s.engine.set_fold(body.fold)
         return {"fold": s.engine.fold}
 
 
-# ---------- tìm kiếm ----------
+# ---------- search ----------
 @app.get("/api/search")
-def search(q: str, mode: str = "tfidf", k: int = 10, s: Session = Depends(workspace)):
-    """Kết quả theo tài liệu. `mode=tfidf` (mặc định) hoặc `bm25`, cả hai chỉ dùng inverted index.
-    `time_ms` đo thời gian tìm trên server."""
+def search(q: str, mode: str = "tfidf", k: int = Query(10, ge=1, le=100), s: Session = Depends(workspace)):
+    """Document-level results. tfidf/bm25 use only the inverted index; other modes use the advanced
+    retriever and are grouped by document (best chunk per document)."""
     _check(mode)
     t0 = time.perf_counter()
-    with s.lock:
-        out = s.engine.search(q, k, mode)
+    if mode in ("tfidf", "bm25"):
+        with s.lock:
+            out = s.engine.search(q, k, mode)
+    else:
+        with s.lock:
+            fold = s.engine.fold
+            hits = get_retriever(s).search(q, k * 5, mode)
+        seen = {}
+        for h in hits:
+            seen.setdefault(h.chunk.doc, {"doc": h.chunk.doc, "score": round(h.score, 4), "matches": None,
+                                          "terms": [], "snippet": [[h.chunk.text, False]]})
+        terms = list(dict.fromkeys(tokenize(q, fold)))
+        out = {"terms": terms, "results": list(seen.values())[:k]}
     return {"mode": mode, "time_ms": round((time.perf_counter() - t0) * 1000, 3), **out}
 
 
 @app.get("/api/search/chunks")
-def search_chunks(q: str, mode: str = "bm25", k: int = 5, s: Session = Depends(workspace)):
-    """Kết quả theo đoạn văn (60 từ, chồng lấp 15 từ)."""
+def search_chunks(q: str, mode: str = "hybrid", k: int = Query(5, ge=1, le=100), s: Session = Depends(workspace)):
+    """Chunk-level results (what the advanced page uses)."""
     _check(mode)
     t0 = time.perf_counter()
-    hits = get_retriever(s).search(q, k, mode)
+    with s.lock:
+        hits = get_retriever(s).search(q, k, mode)
     ms = (time.perf_counter() - t0) * 1000
     return {"time_ms": round(ms, 3), "results": [{"doc": h.chunk.doc, "score": round(h.score, 4), "text": h.chunk.text} for h in hits]}
 
 
-# ---------- đánh giá truy xuất ----------
+# ---------- advanced: RAG / agent / evaluation ----------
+@app.post("/api/ask")
+def ask_endpoint(body: Question, s: Session = Depends(workspace)):
+    _check(body.mode)
+    return ask(get_retriever(s), body.question, body.k, body.mode)
+
+
+@app.post("/api/agent")
+def agent_endpoint(body: Question, s: Session = Depends(workspace)):
+    return run_agent(body.question, get_retriever(s))
+
+
 @app.get("/api/eval")
 def eval_endpoint(s: Session = Depends(workspace)):
-    """Recall@k, MRR, nDCG@k và độ trễ của từng chế độ trên data/eval.json (dùng tài liệu của phiên hiện tại)."""
     cases = json.loads((ROOT / "data" / "eval.json").read_text(encoding="utf-8"))
-    return evaluate(get_retriever(s), cases)
+    with s.lock:
+        return evaluate(get_retriever(s), cases)
 
 
 app.mount("/", StaticFiles(directory=ROOT / "static", html=True), name="static")

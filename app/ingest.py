@@ -77,7 +77,10 @@ def ingest(files, existing: dict):
                 total = new_total
                 accepted[name] = text
                 if old is not None:
-                    report.append({"name": name, "status": "replaced", "message": "đã ghi đè tệp cùng tên"})
+                    msg = "đã ghi đè tệp cùng tên"
+                    if enc != "utf-8":
+                        msg += f" (không phải UTF-8, đã đọc bằng {enc}; kiểm tra lại dấu tiếng Việt)"
+                    report.append({"name": name, "status": "replaced", "message": msg})
                 elif enc != "utf-8":
                     report.append({"name": name, "status": "warning",
                                    "message": f"không phải UTF-8, đã đọc bằng {enc}; kiểm tra lại dấu tiếng Việt"})

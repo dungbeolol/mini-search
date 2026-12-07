@@ -30,3 +30,4 @@ def tokenize(text: str, fold: bool = False, use_stop: bool = True) -> list[str]:
             continue
         out.append(t)
     return out
+

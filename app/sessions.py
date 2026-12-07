@@ -15,7 +15,7 @@ class Session:
     def __init__(self, sample_docs: dict):
         self.engine = MiniSearchEngine()
         self.engine.add_documents(dict(sample_docs))
-        self.retriever = None            # chỉ mục theo đoạn văn, dựng lười khi cần (chunks, đánh giá)
+        self.retriever = None            # advanced engine, built lazily and only when a bonus feature is used
         self.lock = threading.RLock()
         self.touched = time.monotonic()
 

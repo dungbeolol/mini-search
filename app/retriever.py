@@ -1,11 +1,17 @@
-"""Chunking + xếp hạng từ vựng (BM25 / TF-IDF) ở mức đoạn văn.
-Tuần 3 sẽ thêm vector search, hybrid (RRF) và reranker vào chính lớp này."""
+"""Chunking + BM25/TF-IDF + vector search + hybrid fusion (RRF) + optional second-stage reranking."""
+import threading
+from collections import defaultdict
 from dataclasses import dataclass
 
-from .chunker import Chunk, split_words
-from .inverted_index import InvertedIndex
+import numpy as np
 
-MODES = ("bm25", "tfidf")
+from .chunker import Chunk, split_words
+from .embeddings import get_embedder
+from .inverted_index import InvertedIndex
+from .rerank import get_reranker
+
+BASE_MODES = ("bm25", "tfidf", "vector", "hybrid")
+MODES = BASE_MODES + ("hybrid+rerank",)
 
 
 @dataclass
@@ -15,50 +21,102 @@ class Hit:
 
 
 class Retriever:
-    def __init__(self, chunk_size: int = 60, overlap: int = 15):
+    def __init__(self, embedder=None, chunk_size: int = 60, overlap: int = 15, reranker=None, fold: bool = False):
+        self.embedder = embedder or get_embedder()
+        self._reranker = reranker
         self.chunk_size, self.overlap = chunk_size, overlap
+        self.fold = fold
         self.docs: dict[str, str] = {}
+        self._lock = threading.RLock()
         self._reset()
+
+    @property
+    def reranker(self):
+        with self._lock:
+            if self._reranker is None:
+                self._reranker = get_reranker()
+            return self._reranker
 
     def _reset(self):
         self.chunks: list[Chunk] = []
-        self.inv = InvertedIndex()
+        self.inv = InvertedIndex(fold=self.fold)
+        self.vecs = np.zeros((0, 1), dtype=np.float32)
 
     def _index_many(self, pairs):
         new = []
         for name, text in pairs:
             for p in split_words(text, self.chunk_size, self.overlap):
                 new.append(Chunk(len(self.chunks) + len(new), name, p))
+        if not new:
+            return
         for c in new:
             self.inv.add(c.id, c.text)
+        v = np.vstack([self.embedder.embed([c.text for c in new[i:i + 256]]) for i in range(0, len(new), 256)])
+        self.vecs = v if self.vecs.shape[0] == 0 else np.vstack([self.vecs, v])
         self.chunks.extend(new)
 
-    def sync(self, docs: dict):
-        """Làm cho chỉ mục khớp với `docs` (chỉ dựng lại khi tài liệu thay đổi)."""
-        if docs != self.docs:
-            self._reset()
-            self.docs = dict(docs)
-            self._index_many(self.docs.items())
+    def set_fold(self, fold: bool):
+        with self._lock:
+            if fold != self.fold:
+                self.fold = fold
+                self._reset()
+                self._index_many(self.docs.items())
+
+    def sync(self, docs: dict, fold: bool | None = None):
+        """Make the index match `docs` (rebuilds only if they or `fold` changed)."""
+        with self._lock:
+            fold_changed = fold is not None and fold != self.fold
+            if fold_changed:
+                self.fold = fold
+            if docs != self.docs or fold_changed:
+                self._reset()
+                self.docs = dict(docs)
+                self._index_many(self.docs.items())
 
     def add_documents(self, items: dict):
-        if any(n in self.docs for n in items):      # ghi đè tài liệu cần dựng lại chỉ mục
-            self.docs.update(items)
-            self._reset()
-            self._index_many(self.docs.items())
-        else:
-            self.docs.update(items)
-            self._index_many(items.items())
+        with self._lock:
+            if any(n in self.docs for n in items):      # replacing documents needs a rebuild
+                self.docs.update(items)
+                self._reset()
+                self._index_many(self.docs.items())
+            else:
+                self.docs.update(items)
+                self._index_many(items.items())
 
     def add_document(self, name: str, text: str):
         self.add_documents({name: text})
 
     def remove_document(self, name: str):
-        self.docs.pop(name, None)
-        self._reset()
-        self._index_many(self.docs.items())
+        with self._lock:
+            self.docs.pop(name, None)
+            self._reset()
+            self._index_many(self.docs.items())
 
-    def search(self, query: str, k: int = 5, mode: str = "bm25") -> list[Hit]:
+    def _vector(self, query: str, k: int):
+        if not len(self.chunks) or k <= 0:
+            return []
+        sims = self.vecs @ self.embedder.embed([query])[0]
+        top = np.argsort(-sims)[:k]
+        return [(int(i), float(sims[i])) for i in top if sims[i] > 0]
+
+    def search(self, query: str, k: int = 5, mode: str = "hybrid") -> list[Hit]:
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
-        ranked = self.inv.search(query, k, mode)
-        return [Hit(self.chunks[cid], s) for cid, s in ranked]
+        if k <= 0:
+            return []
+        with self._lock:
+            if mode.endswith("+rerank"):
+                pool = self.search(query, max(k * 4, 20), mode[:-len("+rerank")])
+                return self.reranker.rerank(query, pool)[:k]
+            pool = max(k * 4, 20)
+            if mode in ("bm25", "tfidf"):
+                ranked = self.inv.search(query, pool, mode)
+            elif mode == "vector":
+                ranked = self._vector(query, pool)
+            else:
+                fused = defaultdict(float)
+                for lst in (self.inv.search(query, pool, "bm25"), self._vector(query, pool)):
+                    for rank, (cid, _) in enumerate(lst):
+                        fused[cid] += 1.0 / (60 + rank + 1)   # Reciprocal Rank Fusion
+                ranked = sorted(fused.items(), key=lambda x: -x[1])
+            return [Hit(self.chunks[cid], s) for cid, s in ranked[:k]]
