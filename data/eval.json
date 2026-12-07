@@ -1,11 +1,56 @@
 [
- {"query": "chỉ mục ngược là gì", "relevant": ["inverted-index.txt"]},
- {"query": "giảm trọng số từ xuất hiện ở nhiều tài liệu", "relevant": ["tf-idf.txt"]},
- {"query": "RAG truy xuất tài liệu cho mô hình ngôn ngữ lớn", "relevant": ["rag-va-llm.txt"]},
- {"query": "cà phê trứng ở Hà Nội", "relevant": ["ha-noi-ca-phe.txt"]},
- {"query": "how does bm25 handle long documents", "relevant": ["bm25.txt"]},
- {"query": "cosine similarity between query vector and chunk vectors", "relevant": ["vector-embeddings.txt"]},
- {"query": "model decides which tools to call in a loop", "relevant": ["agents.txt"]},
- {"query": "crawl documents and rank results for a query", "relevant": ["search-engines.txt"]},
- {"query": "xử lý ngôn ngữ tự nhiên tiền xử lý văn bản", "relevant": ["xu-ly-ngon-ngu-tu-nhien.txt"]}
+ {
+  "query": "quy trình đăng ký khám bệnh và xét nghiệm tại bệnh viện",
+  "relevant": [
+   "y-te-kham-benh.txt"
+  ]
+ },
+ {
+  "query": "thời gian thử việc và chấm dứt hợp đồng lao động",
+  "relevant": [
+   "phap-luat-hop-dong-lao-dong.txt"
+  ]
+ },
+ {
+  "query": "mật khẩu mạnh và xác thực hai yếu tố phòng lừa đảo phishing",
+  "relevant": [
+   "cong-nghe-thong-tin-an-toan-mang.txt"
+  ]
+ },
+ {
+  "query": "phương pháp Pomodoro và lặp lại ngắt quãng để ghi nhớ",
+  "relevant": [
+   "giao-duc-phuong-phap-hoc-tap.txt"
+  ]
+ },
+ {
+  "query": "kỹ thuật tưới ngập khô xen kẽ và bón phân cho lúa",
+  "relevant": [
+   "nong-nghiep-trong-lua.txt"
+  ]
+ },
+ {
+  "query": "quỹ khẩn cấp và lãi kép khi tiết kiệm",
+  "relevant": [
+   "tai-chinh-quan-ly-chi-tieu.txt"
+  ]
+ },
+ {
+  "query": "phân loại rác hữu cơ rác tái chế và nhựa dùng một lần",
+  "relevant": [
+   "moi-truong-xu-ly-rac-thai.txt"
+  ]
+ },
+ {
+  "query": "đội mũ bảo hiểm và uống rượu bia khi lái xe",
+  "relevant": [
+   "giao-thong-an-toan-duong-bo.txt"
+  ]
+ },
+ {
+  "query": "bún bò Huế và tham quan Đại Nội lăng tẩm",
+  "relevant": [
+   "du-lich-am-thuc-hue.txt"
+  ]
+ }
 ]

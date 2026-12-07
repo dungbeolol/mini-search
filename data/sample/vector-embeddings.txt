@@ -1,1 +1,0 @@
-Embeddings map text to dense vectors so that similar meanings are close together. Retrieval computes cosine similarity between the query vector and each chunk vector. Unlike keyword search, embeddings can match paraphrases, but they may miss exact identifiers and rare names.

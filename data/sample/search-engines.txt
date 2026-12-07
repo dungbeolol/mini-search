@@ -1,1 +1,0 @@
-A search engine crawls documents, builds an inverted index, and ranks results for each query. Early engines relied on TF-IDF to score documents by keyword relevance. Modern systems add link analysis, freshness signals and machine learning, but the inverted index is still the foundation.

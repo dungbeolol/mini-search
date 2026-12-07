@@ -1,1 +1,0 @@
-BM25 is a ranking function that improves on TF-IDF. Term frequency saturates, so repeating a word many times gives diminishing returns. A length normalization parameter penalizes long documents. BM25 remains a strong baseline and is often combined with dense retrieval in hybrid search.

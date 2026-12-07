@@ -1,0 +1,8 @@
+[
+ {"question": "Quỹ khẩn cấp nên bằng bao nhiêu tháng chi phí sinh hoạt?", "must_include": ["ba đến sáu tháng"]},
+ {"question": "Thời giờ làm việc bình thường là bao nhiêu giờ một ngày và một tuần?", "must_include": ["tám giờ", "bốn mươi tám giờ"]},
+ {"question": "Kỹ thuật Pomodoro chia thời gian học như thế nào?", "must_include": ["hai mươi lăm phút", "năm phút"]},
+ {"question": "Nước dùng bún bò Huế nấu từ những gì?", "must_include": ["xương bò", "sả"]},
+ {"question": "Pin và bóng đèn huỳnh quang thuộc nhóm rác nào?", "must_include": ["nguy hại"]},
+ {"question": "Mật khẩu tốt nên dài ít nhất bao nhiêu ký tự?", "must_include": ["mười hai ký tự"]}
+]

@@ -59,6 +59,8 @@ def test_ingest_verdicts_and_limits(monkeypatch):
     acc, rep = ingest([("a.txt", b"hello"), ("b.md", b"x"), ("c.txt", None), ("d.txt", b" "), ("a.txt", b"again")], {})
     assert acc == {"a.txt": "again"}
     assert [r["status"] for r in rep] == ["added", "skipped", "skipped", "skipped", "replaced"]
+    acc2, rep2 = ingest([("a.txt", to_cp1258("Chỉ mục"))], {"a.txt": "old"})
+    assert acc2 == {"a.txt": "Chỉ mục"} and rep2[0]["status"] == "replaced" and "cp1258" in rep2[0]["message"]
     monkeypatch.setattr(ing, "MAX_DOCS", 2)
     acc, rep = ingest([("x.txt", b"1"), ("y.txt", b"2"), ("z.txt", b"3")], {"old.txt": "o"})
     assert list(acc) == ["x.txt"] and "đã đủ" in rep[-1]["message"]

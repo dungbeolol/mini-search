@@ -1,1 +1,0 @@
-Retrieval-Augmented Generation (RAG) cho phép mô hình ngôn ngữ lớn trả lời dựa trên tài liệu bên ngoài. Hệ thống truy xuất các đoạn văn liên quan nhất, sau đó đưa chúng vào prompt. Bước truy xuất có thể dùng chỉ mục ngược với TF-IDF hoặc BM25, hoặc dùng embedding và tìm kiếm vector.

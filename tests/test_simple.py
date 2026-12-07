@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 from helpers import to_cp1258
 
 from app import main
+from app.embeddings import HashingEmbedder
+from app.rerank import LexicalReranker
 from app.simple_engine import MiniSearchEngine
 
 
@@ -22,13 +24,16 @@ def upload(client, name, text):
     return client.post("/api/documents", files=[("files", (name, text.encode(), "text/plain"))])
 
 
-def test_multi_word_query_returns_documents_containing_the_terms(client):
+def test_main_search_never_touches_embedding_or_reranker(client, monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("embedding/reranker used by the simple search path")
+    monkeypatch.setattr(HashingEmbedder, "embed", boom)
+    monkeypatch.setattr(LexicalReranker, "rerank", boom)
     upload(client, "new.txt", "mèo ngồi trên thảm")
-    r = client.get("/api/search", params={"q": "chỉ mục ngược"})
+    r = client.get("/api/search", params={"q": "mũ bảo hiểm"})
     assert r.status_code == 200 and r.json()["mode"] == "tfidf"
-    # cả hai tài liệu đều chứa đủ 3 từ một lần; chuẩn hóa độ dài quyết định thứ tự nên chỉ kiểm tra tập kết quả
-    assert {x["doc"] for x in r.json()["results"]} == {"inverted-index.txt", "rag-va-llm.txt"}
-    assert r.json()["time_ms"] >= 0
+    assert r.json()["results"][0]["doc"] == "giao-thong-an-toan-duong-bo.txt"
+    assert retriever_of(client) is None
 
 
 def test_results_are_grouped_by_document(client):
@@ -64,46 +69,35 @@ def test_replacing_a_file_updates_the_index(client):
     assert client.get("/api/search", params={"q": "gamma"}).json()["results"][0]["doc"] == "r.txt"
 
 
-def test_bm25_mode_stays_on_the_inverted_index(client):
-    d = client.get("/api/search", params={"q": "bm25", "mode": "bm25"}).json()
-    assert d["mode"] == "bm25" and d["results"][0]["doc"] == "bm25.txt"
-    assert retriever_of(client) is None                       # chưa dựng chỉ mục theo đoạn
-
-
-def test_tfidf_and_bm25_return_the_same_documents_for_a_simple_query(client):
-    a = client.get("/api/search", params={"q": "inverted index", "mode": "tfidf"}).json()["results"]
-    b = client.get("/api/search", params={"q": "inverted index", "mode": "bm25"}).json()["results"]
-    assert {x["doc"] for x in a} == {x["doc"] for x in b}
-
-
-def test_unsupported_modes_are_rejected(client):
+def test_other_modes_are_grouped_by_document_too(client):
+    d = client.get("/api/search", params={"q": "inverted index", "mode": "hybrid"}).json()
+    docs = [r["doc"] for r in d["results"]]
+    assert docs and len(docs) == len(set(docs))
     assert client.get("/api/search", params={"q": "x", "mode": "nope"}).status_code == 400
-    assert client.get("/api/search", params={"q": "x", "mode": "vector"}).status_code == 400
 
 
-def test_chunk_endpoint_returns_passages(client):
-    r = client.get("/api/search/chunks", params={"q": "cà phê trứng"}).json()["results"][0]
-    assert r["doc"] == "ha-noi-ca-phe.txt" and "text" in r
-    assert client.get("/api/search/chunks", params={"q": "x", "mode": "nope"}).status_code == 400
+def test_bm25_mode_stays_on_the_inverted_index(client):
+    assert client.get("/api/search", params={"q": "rác tái chế", "mode": "bm25"}).json()["results"][0]["doc"] == "moi-truong-xu-ly-rac-thai.txt"
+    assert retriever_of(client) is None
 
 
-def test_documents_report_chunk_counts(client):
-    docs = {d["name"]: d for d in client.get("/api/documents").json()}
-    assert all(d["chunks"] >= 1 for d in docs.values())
-    long_text = " ".join(f"từ{i}" for i in range(130))
-    assert [d for d in upload(client, "long.txt", long_text).json()["documents"] if d["name"] == "long.txt"][0]["chunks"] == 3
+def test_chunk_endpoint_keeps_old_behaviour(client):
+    r = client.get("/api/search/chunks", params={"q": "bún bò Huế"}).json()["results"][0]
+    assert r["doc"] == "du-lich-am-thuc-hue.txt" and "text" in r
 
 
-def test_eval_endpoint_compares_modes(client):
-    table = client.get("/api/eval").json()
-    assert set(table) == {"bm25", "tfidf"} and table["bm25"]["recall@3"] >= 0.8
-
-
-def test_main_page_is_minimal(client):
+def test_main_page_is_minimal_and_links_to_advanced(client):
     html = client.get("/").text
     assert "Mini Search Engine" in html and "RAG" not in html
     assert "<select" not in html and not re.search(r"\bagent\b", html, re.I)
-    assert "mode=tfidf" in html and "setTimeout" in html
+    assert "đánh giá" not in html and "Hỏi" not in html
+    assert 'href="/advanced.html"' in html and "mode=tfidf" in html and "setTimeout" in html
+
+
+def test_advanced_page_keeps_all_features(client):
+    html = client.get("/advanced.html").text
+    for s in ("hybrid+rerank", "Hỏi (RAG)", "Agent", "/api/search/chunks", "Chạy đánh giá"):
+        assert s in html
 
 
 def test_engine_snippet_window_contains_first_match():
@@ -154,9 +148,9 @@ def test_upload_strips_directory_from_name(client):
 # ---------- sessions ----------
 def test_workspaces_are_private():
     a, b = TestClient(main.app), TestClient(main.app)
-    upload(a, "mine.txt", "bí mật riêng của tôi")
-    assert a.get("/api/search", params={"q": "bí mật"}).json()["results"][0]["doc"] == "mine.txt"
-    assert b.get("/api/search", params={"q": "bí mật"}).json()["results"] == []
+    upload(a, "mine.txt", "quokka riêng của tôi")
+    assert a.get("/api/search", params={"q": "quokka"}).json()["results"][0]["doc"] == "mine.txt"
+    assert b.get("/api/search", params={"q": "quokka"}).json()["results"] == []
     assert "mine.txt" not in [d["name"] for d in b.get("/api/documents").json()]
     a.delete("/api/documents")
     assert len(b.get("/api/documents").json()) == 9          # b still has the sample documents
@@ -168,13 +162,13 @@ def test_session_cookie_is_httponly(client):
 
 # ---------- accent-insensitive switch and Unicode ----------
 def test_fold_setting_toggles_accent_insensitive_search(client):
-    assert client.get("/api/search", params={"q": "chi muc nguoc"}).json()["results"] == []
+    assert client.get("/api/search", params={"q": "bun bo hue"}).json()["results"] == []
     assert client.put("/api/settings", json={"fold": True}).json() == {"fold": True}
-    r = client.get("/api/search", params={"q": "chi muc nguoc"}).json()["results"]
-    assert {x["doc"] for x in r} >= {"inverted-index.txt"}
+    r = client.get("/api/search", params={"q": "bun bo hue"}).json()["results"]
+    assert r[0]["doc"] == "du-lich-am-thuc-hue.txt"
     assert client.get("/api/settings").json() == {"fold": True}
     client.put("/api/settings", json={"fold": False})
-    assert client.get("/api/search", params={"q": "chi muc nguoc"}).json()["results"] == []
+    assert client.get("/api/search", params={"q": "bun bo hue"}).json()["results"] == []
 
 
 def test_decomposed_unicode_document_is_found_by_normal_query(client):

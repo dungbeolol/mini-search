@@ -1,0 +1,11 @@
+An toàn thông tin và kỹ năng bảo vệ tài khoản trên mạng
+
+Internet giúp học tập và trao đổi thông tin thuận tiện, nhưng người dùng cần biết cách bảo vệ dữ liệu cá nhân. Không chia sẻ công khai mật khẩu, mã xác nhận, địa chỉ nhà, số điện thoại hoặc thông tin tài khoản ngân hàng. Khi sử dụng máy tính công cộng, hãy đăng xuất sau khi hoàn tất và không lưu mật khẩu trên thiết bị dùng chung.
+
+Mật khẩu mạnh nên dài ít nhất mười hai ký tự, khó đoán và không dùng lại cho nhiều tài khoản. Có thể kết hợp nhiều từ không liên quan, chữ hoa, chữ thường, chữ số và ký hiệu. Tránh dùng tên, ngày sinh, dãy số đơn giản hoặc thông tin có thể tìm thấy trên trang cá nhân. Trình quản lý mật khẩu đáng tin cậy giúp tạo và lưu mật khẩu riêng cho từng dịch vụ.
+
+Xác thực hai yếu tố bổ sung một bước kiểm tra ngoài mật khẩu, chẳng hạn ứng dụng xác thực hoặc khóa bảo mật. Nếu dịch vụ hỗ trợ, hãy bật tính năng này và giữ mã khôi phục ở nơi an toàn. Không đọc mã dùng một lần cho người gọi điện hoặc nhắn tin tự xưng là nhân viên hỗ trợ.
+
+Lừa đảo phishing thường giả làm ngân hàng, trường học hoặc dịch vụ quen thuộc để thúc giục người nhận bấm liên kết, tải tệp hoặc cung cấp thông tin đăng nhập. Hãy kiểm tra kỹ địa chỉ người gửi và tên miền, cảnh giác với lời đe dọa khóa tài khoản hay phần thưởng bất ngờ, và tự mở ứng dụng hoặc trang web chính thức thay vì bấm liên kết đáng ngờ. Không nhập mật khẩu sau khi mở một trang từ tin nhắn chưa xác minh.
+
+Cập nhật hệ điều hành, trình duyệt và ứng dụng để nhận bản vá bảo mật. Sao lưu dữ liệu quan trọng định kỳ, chỉ cài phần mềm từ nguồn chính thức và rà soát quyền truy cập của ứng dụng. Nếu đã lỡ nhập thông tin vào trang đáng ngờ, hãy đổi mật khẩu từ thiết bị an toàn, đăng xuất các phiên lạ, bật xác thực hai yếu tố và báo cho đơn vị liên quan.
