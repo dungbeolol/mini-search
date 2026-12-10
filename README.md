@@ -29,7 +29,7 @@ postings: dict[str, dict[int, int]]     # term -> {doc_id: tf}
 ```
 Tra cứu một từ là O(1) (dict = bảng băm). Truy vấn nhiều từ chỉ duyệt posting list của chính các từ đó, không quét toàn bộ tài liệu.
 
-**Chuẩn hóa và stop-word** (`app/tokenizer.py`): tách token bằng regex Unicode `[^\W_]+`, chuyển chữ thường, chuẩn hóa Unicode NFC **trước khi tách token** (để "ệ" gõ dạng dựng sẵn hay dạng tổ hợp đều khớp nhau; tài liệu và truy vấn đều được chuẩn hóa), loại stop-word tiếng Anh và tiếng Việt, bỏ token một ký tự (trừ chữ số). Ô "Tìm không phân biệt dấu" trên giao diện bật `fold=True` (gỡ dấu rồi so khớp: "chi muc nguoc" tìm được "chỉ mục ngược"); mặc định tắt để phân biệt "chỉ" với "chi". Câu hỏi và tài liệu đi qua cùng một hàm `tokenize` nên luôn được chuẩn hóa giống nhau.
+**Chuẩn hóa và stop-word** (`app/tokenizer.py`): tách token bằng regex Unicode `[^\W_]+`, chuyển chữ thường, chuẩn hóa Unicode NFC **trước khi tách token** (để "ệ" gõ dạng dựng sẵn hay dạng tổ hợp đều khớp nhau; tài liệu và truy vấn đều được chuẩn hóa), chọn danh sách stop-word tiếng Anh hoặc tiếng Việt theo dấu hiệu ngôn ngữ, rồi bỏ token một ký tự (trừ chữ số). Nếu văn bản không đủ dấu hiệu để nhận diện ngôn ngữ, giữ nguyên từ thay vì xóa nhầm từ có nghĩa như "an". Ô "Tìm không phân biệt dấu" trên giao diện bật `fold=True` (gỡ dấu rồi so khớp: "chi muc nguoc" tìm được "chỉ mục ngược"); mặc định tắt để phân biệt "chỉ" với "chi". Câu hỏi và tài liệu đi qua cùng một hàm `tokenize` nên luôn được chuẩn hóa giống nhau.
 
 **Xếp hạng TF-IDF** (`InvertedIndex.search`, `method="tfidf"`):
 ```
@@ -57,7 +57,7 @@ Từ hiếm có trọng số cao hơn từ phổ biến. Chia cho ‖d‖ để 
 |---|---|
 | Inverted Index từ đầu bằng HashMap | `app/inverted_index.py`: `InvertedIndex.postings`, `add()` |
 | Chuẩn hóa văn bản | `app/tokenizer.py`: `normalize()`, `tokenize()` |
-| Loại stop-word | `app/tokenizer.py`: `STOP` |
+| Loại stop-word | `app/tokenizer.py`: `STOP_EN`, `STOP_VI` |
 | Xếp hạng TF-IDF | `app/inverted_index.py`: `idf()`, `_compute_norms()`, `search(method="tfidf")` |
 | Upload nhiều tệp `.txt` | `static/index.html` (chọn nhiều tệp hoặc kéo thả) và `POST /api/documents` |
 | Danh sách tài liệu đã nạp | `GET /api/documents`, `DELETE /api/documents/{name}` |

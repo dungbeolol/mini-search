@@ -36,6 +36,18 @@ def test_fold_switch_rebuilds_index():
     assert e.search("chi muc nguoc")["results"] == []
 
 
+def test_vietnamese_an_is_indexed_and_highlighted():
+    e = MiniSearchEngine()
+    e.add_documents({"d.txt": "An toàn thông tin"})
+
+    result = e.search("An toàn thông tin")
+    assert result["terms"] == ["an", "toàn", "thông", "tin"]
+    assert [t for t, hit in result["results"][0]["snippet"] if hit] == ["An", "toàn", "thông", "tin"]
+
+    e.set_fold(True)
+    assert e.search("an toan thong tin")["results"][0]["doc"] == "d.txt"
+
+
 def test_decode_text_variants():
     assert decode_text(TEXT.encode("utf-8")) == (TEXT, "utf-8")
     assert decode_text(b"\xef\xbb\xbf" + TEXT.encode("utf-8"))[0] == TEXT            # BOM removed

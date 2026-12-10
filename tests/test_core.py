@@ -22,7 +22,10 @@ def r():
 
 def test_tokenize_stopwords_and_fold():
     assert tokenize("The cat is on the mat") == ["cat", "mat"]
+    assert tokenize("An apple is on the table") == ["apple", "table"]
     assert tokenize("Chỉ mục đảo ngược", fold=True) == ["chi", "muc", "dao", "nguoc"]
+    assert tokenize("An toàn thông tin") == ["an", "toàn", "thông", "tin"]
+    assert tokenize("an toan thong tin", fold=True) == ["an", "toan", "thong", "tin"]
 
 
 def test_bm25_and_tfidf_rank_repeated_term_higher():
