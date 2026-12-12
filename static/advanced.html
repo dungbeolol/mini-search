@@ -9,11 +9,12 @@
 <p class="s">Inverted index (BM25/TF-IDF) + vector search + hybrid fusion + LLM answers + agent</p>
 <div class="b"><div class="sbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="text" id="q" placeholder="Nhập câu hỏi hoặc từ khóa" autocomplete="off"></div>
 <div class="r"><select id="mode"><option>hybrid</option><option>bm25</option><option>tfidf</option><option>vector</option><option>hybrid+rerank</option></select>
-<button id="bs">🔍 Tìm kiếm</button><button class="pri" id="ba">💬 Hỏi (RAG)</button><button id="bg">🤖 Agent</button></div>
+<button class="act on" id="bs">🔍 Tìm kiếm</button><button class="act" id="ba">💬 Hỏi (RAG)</button><button class="act" id="bg">🤖 Agent</button></div>
 <div class="m" id="meta" style="margin-top:8px" aria-live="polite"></div></div>
 <div class="b" id="out" hidden></div>
 <div class="b"><div class="r" style="margin:0"><button id="be">📊 Chạy đánh giá retrieval</button></div><div id="ev"></div></div>
-<div class="b"><div class="r" style="margin:0"><label class="m">📁 Tải tài liệu: <input type="file" id="f" accept=".txt" multiple></label><span class="m" id="docs"></span></div><ul class="m" id="report" style="margin:6px 0 0;padding-left:18px"></ul></div>
+<div class="b up"><div class="drop" id="drop"><div class="big">📂</div><b>Kéo thả tệp .txt vào đây</b><span>hoặc</span><button class="pri" id="pick" type="button">📁 Chọn tài liệu từ máy</button><input type="file" id="f" accept=".txt" multiple hidden></div>
+<div class="r"><span class="pill" id="docs"></span></div><ul class="report" id="report" aria-live="polite"></ul></div>
 </div><script>
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
 const hl=(t,q)=>{const w=q.trim().split(/\s+/).filter(x=>x.length>1).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
@@ -26,10 +27,14 @@ const post=(u,b)=>J(u,{method:"POST",headers:{"Content-Type":"application/json"}
 const show=h=>{$("out").hidden=false;$("out").innerHTML=h};
 const err=e=>{$("meta").textContent="Lỗi: "+e.message;};
 async function docs(){try{const d=await J("/api/documents");$("docs").textContent=d.length+" tài liệu, "+d.reduce((a,x)=>a+x.chunks,0)+" chunk";}catch(e){$("docs").textContent="Lỗi tải danh sách ("+e.message+")";}}
-$("f").onchange=async e=>{if(!e.target.files.length)return;const fd=new FormData();for(const f of e.target.files)fd.append("files",f);
+async function upl(files){if(!files.length)return;const fd=new FormData();for(const f of files)fd.append("files",f);$("report").innerHTML='<li><span class="spin"></span>Đang tải lên…</li>';
  try{const d=await J("/api/documents",{method:"POST",body:fd});$("docs").textContent=d.documents.length+" tài liệu, "+d.documents.reduce((a,x)=>a+x.chunks,0)+" chunk";
-  $("report").innerHTML=d.report.map(r=>`<li>${esc(r.name)}: ${esc(r.status)} — ${esc(r.message)}</li>`).join("");
- }catch(ex){$("report").innerHTML=`<li>Lỗi tải lên: ${esc(ex.message)}</li>`;}e.target.value="";};
+  $("report").innerHTML=d.report.map(r=>`<li class="${esc(r.status)}">${esc(r.name)}: ${esc(r.status)} — ${esc(r.message)}</li>`).join("");
+ }catch(ex){$("report").innerHTML=`<li>Lỗi tải lên: ${esc(ex.message)}</li>`;}$("f").value="";}
+$("pick").onclick=()=>$("f").click();$("f").onchange=e=>upl(e.target.files);
+const dz=$("drop");["dragenter","dragover"].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add("over")}));
+["dragleave","drop"].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove("over")}));dz.addEventListener("drop",e=>upl(e.dataTransfer.files));
+document.querySelectorAll(".act").forEach(b=>b.addEventListener("click",()=>document.querySelectorAll(".act").forEach(x=>x.classList.toggle("on",x===b))));
 const cite=t=>esc(t).replace(/\[(\d+)\]/g,'<span class="ref">$1</span>');
 const src=s=>s.map(x=>`<div class="hit"><h3><span>[${x.n}] ${esc(x.doc)}</span><span class="m">${x.score}</span></h3><div>${hl(x.text,$("q").value)}</div></div>`).join("");
 $("bs").onclick=async()=>{const q=$("q").value.trim();if(!q)return;$("meta").innerHTML='<span class="spin"></span>Đang xử lý…';try{const d=await J(`/api/search/chunks?q=${encodeURIComponent(q)}&mode=${encodeURIComponent($("mode").value)}&k=5`);
