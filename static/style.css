@@ -58,7 +58,14 @@ mark{background:var(--mark);color:var(--markink);border-radius:3px;padding:0 2px
 .bub{max-width:90%;padding:10px 14px;border-radius:16px}
 .me{align-self:flex-end;background:var(--grad);color:#fff;border-bottom-right-radius:4px}
 .ai{align-self:flex-start;background:var(--soft);border-bottom-left-radius:4px}
-.ans{white-space:pre-wrap}
+.ans p{margin:.35em 0}.ans ul,.ans ol{margin:.4em 0;padding-left:1.4em}.ans li{margin:.2em 0}.ans code{background:var(--p);border-radius:4px;padding:0 4px;font-size:.92em}
+button.ref{border:0;cursor:pointer;line-height:1.5}button.ref:hover{background:var(--acc2);color:#fff;transform:scale(1.15)}
+details.chip.flash{box-shadow:0 0 0 3px var(--c3)}
+#meta{justify-content:flex-start;align-items:center}#meta .err{flex-basis:100%}
+button:disabled,select:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.steps h4{margin:12px 0 4px;font-size:13px;color:var(--mute)}
+details.step{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:4px 11px;margin:5px 0;font-size:13.5px}
+details.step summary{cursor:pointer}details.step small{color:var(--mute)}details.step div{margin-top:5px;color:var(--mute);font-size:12.5px;overflow-wrap:anywhere}
 .ref{display:inline-block;background:var(--c3);color:#3a2300;border-radius:6px;font-size:11px;font-weight:600;padding:0 5px;margin:0 1px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 details.chip{background:var(--p);border:1px solid var(--line);border-radius:14px;font-size:12.5px;padding:3px 11px;transition:border-color .15s}
