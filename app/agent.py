@@ -10,17 +10,21 @@ AGENT_SYSTEM = (
 )
 
 
-def _run_tool(name, args, retriever) -> str:
+def _run_tool(name, args, retriever, sensitive=frozenset()) -> str:
+    """Tools for the remote model never expose documents in `sensitive`."""
     if name == "search_docs":
         k = max(1, min(int(args.get("k", 3)), 20))
-        hits = retriever.search(args["query"], k, "hybrid")
+        hits = retriever.search(args["query"], min(k * 4, 50) if sensitive else k, "hybrid")
+        hits = [h for h in hits if h.chunk.doc not in sensitive][:k]
         return format_context(hits) or "Không có kết quả."
     if name == "read_doc":
+        if args["name"] in sensitive:
+            return "Tài liệu này được đánh dấu nhạy cảm, không được phép đọc."
         return retriever.docs.get(args["name"], "Không có tài liệu này.")[:6000]
     return "Công cụ không tồn tại."
 
 
-def gemini_agent(question, retriever, client=None, model=None, max_steps=5):
+def gemini_agent(question, retriever, client=None, model=None, max_steps=5, sensitive=frozenset()):
     """Gemini's automatic function calling runs the tool loop; we log each call for display.
     The SDK builds the tool schemas from these functions' type hints and docstrings."""
     client = client or gemini_client()
@@ -29,13 +33,13 @@ def gemini_agent(question, retriever, client=None, model=None, max_steps=5):
 
     def search_docs(query: str, k: int = 3) -> str:
         """Search the local documents (hybrid BM25 + vector) and return the top passages. Use a focused query."""
-        out = _run_tool("search_docs", {"query": query, "k": k}, retriever)
+        out = _run_tool("search_docs", {"query": query, "k": k}, retriever, sensitive)
         steps.append({"tool": "search_docs", "input": {"query": query, "k": k}, "output_preview": out[:160]})
         return out
 
     def read_doc(name: str) -> str:
         """Return the full text of one document, given its file name (e.g. 'bm25.txt')."""
-        out = _run_tool("read_doc", {"name": name}, retriever)
+        out = _run_tool("read_doc", {"name": name}, retriever, sensitive)
         steps.append({"tool": "read_doc", "input": {"name": name}, "output_preview": out[:160]})
         return out
 
@@ -60,6 +64,7 @@ def heuristic_agent(question, retriever):
                 merged.append(h)
     return {
         "agent": "heuristic (offline)",
+        "remote": False,
         "answer": ExtractiveLLM().answer(question, merged),
         "steps": steps,
         "sources": [{"n": i, "doc": h.chunk.doc, "score": round(h.score, 4), "text": h.chunk.text}
@@ -67,15 +72,25 @@ def heuristic_agent(question, retriever):
     }
 
 
-def run_agent(question, retriever):
+def run_agent(question, retriever, sensitive=frozenset()):
     if gemini_api_key():
+        # If the question itself retrieves a sensitive document, nothing is sent: use the offline agent.
+        probe = sorted({h.chunk.doc for h in retriever.search(question, 5, "hybrid") if h.chunk.doc in sensitive}) if sensitive else []
+        if probe:
+            out = heuristic_agent(question, retriever)
+            out["agent"] += " (offline: tài liệu nhạy cảm)"
+            out["sensitive_docs"] = probe
+            return out
         try:
-            return gemini_agent(question, retriever)
+            out = gemini_agent(question, retriever, sensitive=sensitive)
+            out["remote"] = True
+            return out
         except ImportError:
             pass
         except Exception as e:  # noqa: BLE001 - e.g. free-tier 429; degrade to the offline agent, visibly
             out = heuristic_agent(question, retriever)
             out["agent"] += f" (Gemini lỗi: {type(e).__name__})"
             out["llm_error"] = f"{type(e).__name__}: {e}"
+            out["remote"] = True          # the request may already have reached Google
             return out
     return heuristic_agent(question, retriever)

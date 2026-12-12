@@ -20,6 +20,7 @@ def format_context(hits) -> str:
 
 class ExtractiveLLM:
     name = "extractive (offline)"
+    remote = False                   # never sends data anywhere
 
     def answer(self, question: str, hits) -> str:
         q = set(tokenize(question, True))
@@ -41,6 +42,15 @@ def gemini_api_key():
     return os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
 
 
+def gemini_available() -> bool:
+    """A key is configured and the SDK is installed, so RAG/agent would call Gemini."""
+    import importlib.util
+    try:
+        return bool(gemini_api_key()) and importlib.util.find_spec("google.genai") is not None
+    except (ImportError, ValueError):
+        return False
+
+
 def gemini_model() -> str:
     return os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
 
@@ -51,6 +61,7 @@ def gemini_client():
 
 
 class GeminiLLM:
+    remote = True                    # question + retrieved passages are sent to Google
     """Answers with Gemini. If the call fails (rate limit on the free tier, bad key, blocked output...)
     it falls back to the offline extractive answer and records the error, so the demo keeps working."""
 

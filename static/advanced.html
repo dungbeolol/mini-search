@@ -10,11 +10,13 @@
 <div class="b"><div class="sbox"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="text" id="q" placeholder="Nhập câu hỏi hoặc từ khóa" autocomplete="off"></div>
 <div class="r"><select id="mode"><option>hybrid</option><option>bm25</option><option>tfidf</option><option>vector</option><option>hybrid+rerank</option></select>
 <button class="act on" id="bs">🔍 Tìm kiếm</button><button class="act" id="ba">💬 Hỏi (RAG)</button><button class="act" id="bg">🤖 Agent</button></div>
+<div class="warn" id="warn" role="note" hidden></div>
 <div class="m" id="meta" style="margin-top:8px" aria-live="polite"></div></div>
 <div class="b" id="out" hidden></div>
 <div class="b"><div class="r" style="margin:0"><button id="be">📊 Chạy đánh giá retrieval</button></div><div id="ev"></div></div>
 <div class="b up"><div class="drop" id="drop"><div class="big">📂</div><b>Kéo thả tệp .txt vào đây</b><span>hoặc</span><button class="pri" id="pick" type="button">📁 Chọn tài liệu từ máy</button><input type="file" id="f" accept=".txt" multiple hidden></div>
-<div class="r"><span class="pill" id="docs"></span></div><ul class="report" id="report" aria-live="polite"></ul></div>
+<div class="r"><span class="pill" id="docs"></span><span class="pill lock" id="dn"></span></div>
+<details class="dl" open><summary>📚 Danh sách tài liệu</summary><p class="m"><span>Bật <b>Nhạy cảm</b> cho tệp không được gửi tới Gemini. Hỏi đáp có nguồn từ tệp đó sẽ tự dùng bản offline.</span></p><ul class="docs" id="dlist"></ul></details><ul class="report" id="report" aria-live="polite"></ul></div>
 </div><script src="/scene.js"></script>
 <script>
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
@@ -27,15 +29,25 @@ const J=async(u,o)=>{const r=await fetch(u,o);if(!r.ok){let msg="HTTP "+r.status
 const post=(u,b)=>J(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
 const show=h=>{$("out").hidden=false;$("out").innerHTML=h};
 const err=e=>{$("meta").textContent="Lỗi: "+e.message;};
-async function docs(){try{const d=await J("/api/documents");$("docs").textContent=d.length+" tài liệu, "+d.reduce((a,x)=>a+x.chunks,0)+" chunk";}catch(e){$("docs").textContent="Lỗi tải danh sách ("+e.message+")";}}
+let LLM={remote:false};
+function updWarn(){const on=document.querySelector(".act.on"),w=$("warn");w.hidden=!(LLM.remote&&on&&(on.id==="ba"||on.id==="bg"));
+ w.textContent=`⚠️ Câu hỏi này có thể gửi nội dung tới Google (${LLM.model||"Gemini"}). Tài liệu đánh dấu 🔒 nhạy cảm sẽ không bị gửi: hệ thống tự dùng bản offline.`;}
+J("/api/llm").then(d=>{LLM=d;updWarn();}).catch(()=>{});
+const where=d=>d.sensitive_docs&&d.sensitive_docs.length?`🔒 offline vì nguồn nhạy cảm (${d.sensitive_docs.map(esc).join(", ")})`:d.remote?"☁️ đã gửi tới Google":"💻 xử lý offline";
+function renderDocs(d){$("docs").textContent=d.length+" tài liệu, "+d.reduce((a,x)=>a+x.chunks,0)+" chunk";
+ const n=d.filter(x=>x.sensitive).length;$("dn").textContent=n?`🔒 ${n} nhạy cảm`:"";$("dn").hidden=!n;
+ $("dlist").innerHTML=d.map(x=>`<li class="${x.sensitive?"sens":""}"><span>${x.sensitive?"🔒":"📄"} ${esc(x.name)} <small>${x.words} từ</small></span><label class="sw"><input type="checkbox" data-n="${encodeURIComponent(x.name)}" ${x.sensitive?"checked":""}><i></i><span>Nhạy cảm</span></label></li>`).join("");}
+$("dlist").addEventListener("change",async e=>{const c=e.target.closest("input[data-n]");if(!c)return;
+ try{renderDocs(await J(`/api/documents/${c.dataset.n}/sensitive`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({sensitive:c.checked})}));}catch(ex){c.checked=!c.checked;err(ex);}});
+async function docs(){try{renderDocs(await J("/api/documents"));}catch(e){$("docs").textContent="Lỗi tải danh sách ("+e.message+")";}}
 async function upl(files){if(!files.length)return;const fd=new FormData();for(const f of files)fd.append("files",f);$("report").innerHTML='<li><span class="spin"></span>Đang tải lên…</li>';
- try{const d=await J("/api/documents",{method:"POST",body:fd});$("docs").textContent=d.documents.length+" tài liệu, "+d.documents.reduce((a,x)=>a+x.chunks,0)+" chunk";
+ try{const d=await J("/api/documents",{method:"POST",body:fd});renderDocs(d.documents);
   $("report").innerHTML=d.report.map(r=>`<li class="${esc(r.status)}">${esc(r.name)}: ${esc(r.status)} — ${esc(r.message)}</li>`).join("");
  }catch(ex){$("report").innerHTML=`<li>Lỗi tải lên: ${esc(ex.message)}</li>`;}$("f").value="";}
 $("pick").onclick=()=>$("f").click();$("f").onchange=e=>upl(e.target.files);
 const dz=$("drop");["dragenter","dragover"].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add("over")}));
 ["dragleave","drop"].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove("over")}));dz.addEventListener("drop",e=>upl(e.dataTransfer.files));
-document.querySelectorAll(".act").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".act").forEach(x=>x.classList.toggle("on",x===b));$("mode").disabled=b.id==="bg";setScene({bs:"adv",ba:"rag",bg:"agent"}[b.id]);$("mode").title=b.id==="bg"?"Agent luôn dùng hybrid":"";}));
+document.querySelectorAll(".act").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".act").forEach(x=>x.classList.toggle("on",x===b));$("mode").disabled=b.id==="bg";updWarn();setScene({bs:"adv",ba:"rag",bg:"agent"}[b.id]);$("mode").title=b.id==="bg"?"Agent luôn dùng hybrid":"";}));
 const md=t=>{const inl=s=>esc(s).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*])\*([^*\s][^*\n]*?)\*(?!\*)/g,"$1<em>$2</em>").replace(/\[(\d+)\]/g,'<button type="button" class="ref" data-n="$1" title="Xem nguồn $1">$1</button>');
  let h="",list="";const close=()=>{if(list){h+=`</${list}>`;list="";}};
  for(const ln of String(t).split(/\r?\n/)){let m;
@@ -55,9 +67,9 @@ $("bs").onclick=()=>run("Đang tìm…",async(q,el)=>{const d=await J(`/api/sear
  setMeta(["Tìm kiếm",`<span class="tag">${esc($("mode").value)}</span>`,`${d.results.length} kết quả`,`<b>${d.time_ms} ms</b>`]);
  show(d.results.map((x,i)=>`<div class="hit"><h3><span>#${i+1} ${esc(x.doc)}</span><span class="m">${x.score}</span></h3><div>${hl(x.text,q)}</div></div>`).join("")||"Không có kết quả.");});
 $("ba").onclick=()=>run("Đang suy nghĩ…",async(q,el)=>{const d=await post("/api/ask",{question:q,mode:$("mode").value});
- setMeta(["RAG",`<span class="tag">${esc(d.llm)}</span>`,`retrieval <b>${d.retrieval_ms} ms</b>`,el()],d.llm_error);chat(q,d.answer,d.sources);});
+ setMeta(["RAG",`<span class="tag">${esc(d.llm)}</span>`,`retrieval <b>${d.retrieval_ms} ms</b>`,el(),where(d)],d.llm_error);chat(q,d.answer,d.sources);});
 $("bg").onclick=()=>run("Đang suy nghĩ…",async(q,el)=>{const d=await post("/api/agent",{question:q});
- setMeta(["Agent",`<span class="tag">${esc(d.agent)}</span>`,`${d.steps.length} bước`,el()],d.llm_error);
+ setMeta(["Agent",`<span class="tag">${esc(d.agent)}</span>`,`${d.steps.length} bước`,el(),where(d)],d.llm_error);
  chat(q,d.answer,d.sources,d.steps.length?`<div class="steps"><h4>Các bước của agent</h4>${d.steps.map(step).join("")}</div>`:"");});
 $("be").onclick=async()=>{$("ev").innerHTML='<span class="spin"></span>Đang chạy đánh giá…';try{const d=await J("/api/eval"),ms=Object.keys(d),keys=Object.keys(d[ms[0]]||{}),best={},
  vi=k=>k.startsWith("recall")?"Độ phủ"+k.slice(6):k==="ms/query"?"ms/câu hỏi":k;

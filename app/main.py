@@ -11,6 +11,8 @@ from .chunker import split_words
 from .embeddings import get_embedder
 from .evaluation import ROOT, evaluate
 from .ingest import MAX_FILE_BYTES, ingest
+from .llm import gemini_available, gemini_model
+from .privacy import looks_sensitive
 from .rag import ask
 from .rerank import get_reranker
 from .retriever import MODES, Retriever
@@ -74,7 +76,8 @@ def _check(mode: str):
 
 
 def _docs(s: Session):
-    return [{"name": n, "words": len(t.split()), "chunks": len(split_words(t))} for n, t in s.engine.docs.items()]
+    return [{"name": n, "words": len(t.split()), "chunks": len(split_words(t)), "sensitive": n in s.sensitive}
+            for n, t in s.engine.docs.items()]
 
 
 @app.get("/healthz")
@@ -97,9 +100,15 @@ async def upload(files: list[UploadFile], s: Session = Depends(workspace)):
         raw = await f.read(MAX_FILE_BYTES + 1)
         batch.append((f.filename or "", None if len(raw) > MAX_FILE_BYTES else raw))
     with s.lock:
+        before = set(s.engine.docs)
         accepted, report = ingest(batch, s.engine.docs)
         if accepted:
             s.engine.add_documents(accepted)
+        for n in accepted:                      # new file whose name hints at sensitive content: flag it automatically
+            if n not in before and looks_sensitive(n):
+                s.sensitive.add(n)
+                report.append({"name": n, "status": "warning",
+                               "message": "tên tệp gợi ý tài liệu nhạy cảm: đã tự đánh dấu 🔒, sẽ không gửi tới Gemini"})
         return {"documents": _docs(s), "report": report}
 
 
@@ -107,6 +116,7 @@ async def upload(files: list[UploadFile], s: Session = Depends(workspace)):
 def delete(name: str, s: Session = Depends(workspace)):
     with s.lock:
         s.engine.remove(name)
+        s.sensitive.discard(name)
         return _docs(s)
 
 
@@ -114,7 +124,29 @@ def delete(name: str, s: Session = Depends(workspace)):
 def delete_all(s: Session = Depends(workspace)):
     with s.lock:
         s.engine.clear()
+        s.sensitive.clear()
         return _docs(s)
+
+
+class SensitiveFlag(BaseModel):
+    sensitive: bool
+
+
+@app.put("/api/documents/{name}/sensitive")
+def mark_sensitive(name: str, body: SensitiveFlag, s: Session = Depends(workspace)):
+    """Documents marked sensitive are never sent to Gemini (RAG falls back to the offline answer, the agent is kept offline)."""
+    with s.lock:
+        if name not in s.engine.docs:
+            raise HTTPException(404, "không có tài liệu này")
+        (s.sensitive.add if body.sensitive else s.sensitive.discard)(name)
+        return _docs(s)
+
+
+@app.get("/api/llm")
+def llm_info():
+    """Tells the UI whether RAG / agent currently call Gemini (so it can show the privacy notice)."""
+    on = gemini_available()
+    return {"remote": on, "model": gemini_model() if on else None}
 
 
 # ---------- settings ----------
@@ -170,12 +202,12 @@ def search_chunks(q: str, mode: str = "hybrid", k: int = Query(5, ge=1, le=100),
 @app.post("/api/ask")
 def ask_endpoint(body: Question, s: Session = Depends(workspace)):
     _check(body.mode)
-    return ask(get_retriever(s), body.question, body.k, body.mode)
+    return ask(get_retriever(s), body.question, body.k, body.mode, sensitive=frozenset(s.sensitive))
 
 
 @app.post("/api/agent")
 def agent_endpoint(body: Question, s: Session = Depends(workspace)):
-    return run_agent(body.question, get_retriever(s))
+    return run_agent(body.question, get_retriever(s), frozenset(s.sensitive))
 
 
 @app.get("/api/eval")

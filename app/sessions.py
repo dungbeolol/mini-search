@@ -15,6 +15,7 @@ class Session:
     def __init__(self, sample_docs: dict):
         self.engine = MiniSearchEngine()
         self.engine.add_documents(dict(sample_docs))
+        self.sensitive: set = set()      # names of documents never sent to a remote LLM
         self.retriever = None            # advanced engine, built lazily and only when a bonus feature is used
         self.lock = threading.RLock()
         self.touched = time.monotonic()
