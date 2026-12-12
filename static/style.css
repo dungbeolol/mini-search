@@ -82,4 +82,12 @@ h4{margin:14px 0 4px}
 .up .drop.over{border-color:var(--acc2);transform:scale(1.015)}.up .drop span{color:var(--mute);font-size:13px}.up .drop button{padding:10px 22px;font-size:15px}
 .big{font-size:44px;line-height:1;animation:bob 3.2s ease-in-out infinite}
 .pill{display:inline-block;margin-top:12px;background:var(--grad);color:#fff;border-radius:999px;padding:3px 14px;font-size:13.5px;font-weight:600}
+#scene{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.sc{position:absolute;inset:0;opacity:0;transition:opacity .7s}.sc.on{opacity:.24}.sc svg{width:100%;height:100%}
+.sc *{stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}.sc text{stroke:none}
+.k1{stroke:var(--c1);fill:color-mix(in srgb,var(--c1) 16%,transparent)}.k2{stroke:var(--c2);fill:color-mix(in srgb,var(--c2) 16%,transparent)}
+.k3{stroke:var(--c3);fill:color-mix(in srgb,var(--c3) 20%,transparent)}.k4{stroke:var(--c4);fill:color-mix(in srgb,var(--c4) 16%,transparent)}
+.k5{stroke:var(--c5);fill:color-mix(in srgb,var(--c5) 16%,transparent)}.sc .ln{fill:none}.tx{fill:var(--c3);font:700 58px "Be Vietnam Pro",sans-serif}
+.fl{transform-box:fill-box;transform-origin:center;animation:fl 7s ease-in-out infinite}@keyframes fl{50%{transform:translateY(-16px) rotate(1.5deg)}}
+.fw{stroke-dasharray:10 14;animation:fw 1.8s linear infinite}@keyframes fw{to{stroke-dashoffset:-48}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
